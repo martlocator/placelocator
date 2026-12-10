@@ -1,3 +1,124 @@
+// ---------- Place search with suggestion cards ----------
+// Needs from map.js: map, lastlatlng, setFollowing
+
+const MIN_CHARS = 2;      // start suggesting after this many letters while typing
+const DEBOUNCE_MS = 400;  // wait until the user pauses typing
+
+const searchInput = document.getElementById('SearchInput');
+const suggestionsBox = document.getElementById('suggestions');
+
+let placeMarker = null;
+let debounceTimer = null;
+let controller = null;    // used to cancel an outdated request
+
+// Ask Photon (OpenStreetMap search made for typing) for matching places,
+// biased toward the user's position so nearby places rank first.
+async function fetchPlaces(query) {
+  if (controller) controller.abort();
+  controller = new AbortController();
+
+  const center = map.getCenter();
+  const [lat, lon] = lastlatlng || [center.lat, center.lng];
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=6&lat=${lat}&lon=${lon}`;
+
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error('Server returned ' + response.status);
+    return (await response.json()).features;
+  } catch (error) {
+    if (error.name !== 'AbortError') showMessage('Search failed. Please try again.');
+    return null;
+  }
+}
+
+function showMessage(text) {
+  const message = document.createElement('p');
+  message.className = 'suggestion-msg';
+  message.textContent = text;
+  suggestionsBox.replaceChildren(message);
+}
+// create boxes for recommendation of both the search results and nearby places results
+function makeCard(title, detail, onClick){
+  const strong= document.createElement('strong');
+    strong.textContent = title;
+
+  const small = document.createElement('small');
+    small.textContent = detail;
+
+  const card = document.createElement('div');
+    card.className = 'suggestion';
+    card.append(strong, small);
+    card.addEventListener('click', onClick);
+    return card;
+}
+// Build one rectangular card per place (textContent keeps names safe)
+function renderSuggestions(features) {
+  if (!features.length) return showMessage('No places found.');
+
+  const cards = features.map(function (feature) {
+    const p = feature.properties;
+
+    const detail = [p.street, p.district, p.city, p.state, p.country]
+      .filter(Boolean)
+      .join(', ');
+    
+    return makeCard(p.name || p.street || 'Unnamed place', detail, function () {
+      selectPlace(feature);});
+    });
+
+  suggestionsBox.replaceChildren(...cards);
+}
+// calculate the distance in meters and in kilometers
+function FormatDistance(meters){
+  return meters < 1000 ? meters + ' m': (meters/1000).toFixed(1) + ' km'
+}
+
+
+
+// Show the chosen place on the map
+function selectPlace(feature) {
+  const [lon, lat] = feature.geometry.coordinates; // GeoJSON order is lon, lat
+  const name = feature.properties.name || 'Selected place';
+
+  setFollowing(false); // keep the map on the result
+
+  const label = document.createElement('b');
+  label.textContent = name;
+
+  if (placeMarker) map.removeLayer(placeMarker);
+  placeMarker = L.marker([lat, lon]).addTo(map).bindPopup(label).openPopup();
+  map.flyTo([lat, lon], 16);
+
+  searchInput.value = name;
+  suggestionsBox.replaceChildren();
+}
+
+// Typing uses MIN_CHARS; the button works from 1 letter and jumps
+// straight to the place when there is only one match.
+async function runSearch(fromButton = false) {
+  const query = searchInput.value.trim();
+  if (query.length < (fromButton ? 1 : MIN_CHARS)) return suggestionsBox.replaceChildren();
+
+  const features = await fetchPlaces(query);
+  if (!features) return;
+
+  if (fromButton && features.length === 1) selectPlace(features[0]);
+  else renderSuggestions(features);
+}
+
+function searchNow() {
+  clearTimeout(debounceTimer);
+  runSearch(true);
+}
+
+searchInput.addEventListener('input', function () {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(runSearch, DEBOUNCE_MS);
+});
+document.getElementById('Searchbtn').addEventListener('click', searchNow);
+searchInput.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') searchNow();
+});
 const nearbyLayer = L.layerGroup().addTo(map);
 
 const CATEGORIES = {
@@ -15,16 +136,15 @@ function escapeHtml(text){
 }
 async function findNearby(){
     if (!lastlatlng){
-        alert('Your location is not available, Allow location access and try again.');
-        return;
+        return showMessage('Your location is not available, Allow location access and try again.');
     }
-    const category = CATEGORIES[document.getElementById('nearby-type').value];
+    const category = CATEGORIES[document.getElementById('NearbyType').value];
     const radius = 1500;
     const [lat, lon] = lastlatlng;
     const query = `
     [out:json][timeout:25];nwr[${category.tag}](around:${radius},${lat},${lon});
     out center 50;`;
-    const button = document.getElementById('nearby-btn');
+    const button = document.getElementById('NearbyBtn');
     button.disabled = true;
     button.textContent = 'Searching...';
 
@@ -51,32 +171,48 @@ async function findNearby(){
         .filter(Boolean)
         .sort(function(a,b){return a.distance - b.distance;});
         if (places.length === 0){
-            alert('No ' + category.label.toLowerCase() + ' found at ' + radius + ' m.');
-            return;
+            return showMessage('No ' + category.label.toLowerCase() + 'found within' + radius + ' m.');
         }
         places.forEach(function(place){
-            L.circleMarker(place.latlng, {
+            place.marker= L.circleMarker(place.latlng, {
                 radius: 8,
                 color: '#6aeb1a',
                 fillColor: '#bbf436',
                 fillOpacity: 0.85,
             })
-            .bindPopup('<b>' + escapeHtml(place.name) + '</b><br>' + place.distance + 'm away')
+            .bindPopup('<b>' + escapeHtml(place.name) + '</b><br>' + FormatDistance(place.distance) + ' away')
             .addTo(nearbyLayer);
         });
+        // add cards code for hovering 
+        const cards = places.map(function(place){
+          const card = makeCard(place.name, FormatDistance(place.distance) + ' away', function (){
+            setFollowing(false);  // keep the map where we send it
+            map.flyTo(place.latlng, 17);
+            map.once('moveend', function(){place.marker.openPopup();}); // the message will pop up automatically after move to marker
+
+          });
+          card.addEventListener('mouseenter', function(){place.marker.setStyle({radius: 12});});
+          card.addEventListener('mouseleave', function(){place.marker.setStyle({radius: 8});});
+          return card
+        })
+        const summary = document.createElement('p');
+        summary.className = 'suggestion-msg';
+        summary.textContent = places.length + ' ' + category.label.toLowerCase() + ' withtin ' + radius + ' m'
+
+        suggestionsBox.replaceChildren(summary, ...cards);
         // Stop auto-follow so the map stays on the results, then zoom to fit them
         setFollowing(false);
         const bounds = L.latLngBounds(places.map(function(p){
             return p.latlng;
         }));
         bounds.extend(lastlatlng);
-        map.fitBounds(bounds, {padding: [40,40], maxZoom: 10});
+        map.fitBounds(bounds, {padding: [40,40], maxZoom: 15});
     }catch(error){
         console.error(error);
-        alert('Could not load nearby places. Please try again in a moment.');
+        showMessage('Could not load nearby places. Please try again in a moment.');
     } finally{
         button.disabled = false;
         button.textContent = 'Near me';
     }
 }
-document.getElementById('nearby-btn').addEventListener('click', findNearby);
+document.getElementById('NearbyBtn').addEventListener('click', findNearby);
