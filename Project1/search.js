@@ -72,8 +72,37 @@ function renderSuggestions(features) {
 function FormatDistance(meters){
   return meters < 1000 ? meters + ' m': (meters/1000).toFixed(1) + ' km'
 }
+// Turn coordinates into a readable address using Photon's reverse search
+async function DescribeLocation(lat,lon){
+  try{
+    const response = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}`)
+    if (!response.ok) throw new Error('Server returned ' + response.status);
 
+    const p = (await response.json()).features[0]?.properties;
+    if (!p) return null;
+    // make sure the name does not repeat because street, district, city, and country can have the same name
+    return [...new Set([p.name, p.street, p.district, p.city, p.country])].filter(Boolean).join(', ');
+  }catch(error){
+    console.error(error);
+    return null;
+  }
+}
+// Build popup content from text
+function Popupcontent(title, detail, lat, lon){
+  const link = document.createElement('a');
+  link.href = `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
+  link.textContent = 'View in Google Map';
+  link.target = '_blank'; // open in a new tab
+  link.rel = 'noopener noreferrer'; // safety for links that open a new tab
+  const box = document.createElement('div');
+  const strong = document.createElement('strong');
+  strong.textContent = title;
+  const small = document.createElement('small');
+  small.textContent = detail;
 
+  box.append(strong, document.createElement('br'), small, document.createElement('br'), link);
+  return box;
+}
 
 // Show the chosen place on the map
 function selectPlace(feature) {
@@ -82,11 +111,29 @@ function selectPlace(feature) {
 
   setFollowing(false); // keep the map on the result
 
-  const label = document.createElement('b');
-  label.textContent = name;
 
   if (placeMarker) map.removeLayer(placeMarker);
-  placeMarker = L.marker([lat, lon]).addTo(map).bindPopup(label).openPopup();
+  placeMarker = L.marker([lat, lon], {draggable: true})
+  .addTo(map)
+  .bindPopup(Popupcontent(name, lat.toFixed(5) + ',' + lon.toFixed(5), lat, lon))
+  .openPopup();
+
+  placeMarker.on('dragend', async function (event){
+    const marker = event.target;
+    const position = marker.getLatLng() ;
+    const {lat, lng} = position;
+    const coords = lat.toFixed(5) + ', ' + lng.toFixed(5);
+
+    // Show the coordinates right away, then replace them with the address
+    marker.setPopupContent(Popupcontent('Looking up addresses...', coords,lat,lng)).openPopup();
+
+    const address = await DescribeLocation(lat, lng);
+
+    // stop if the marker was replaced or moved again
+    if (marker !== placeMarker || !marker.getLatLng().equals(position)) return;
+
+    marker.setPopupContent(Popupcontent(address || 'No address found', coords, lat, lng)).openPopup();
+  });
   map.flyTo([lat, lon], 16);
 
   searchInput.value = name;
@@ -180,7 +227,7 @@ async function findNearby(){
                 fillColor: '#bbf436',
                 fillOpacity: 0.85,
             })
-            .bindPopup('<b>' + escapeHtml(place.name) + '</b><br>' + FormatDistance(place.distance) + ' away')
+            .bindPopup('<b>' + escapeHtml(place.name) + '</b><br>' + FormatDistance(place.distance) + ' away<br>' + '<a href = "https://www.google.com/maps/search/?api=1&query=' + place.latlng[0] + ',' + place.latlng[1] + '" target = "_blank" rel = "noopener noreferrer"> View in GoogleMap </a>')
             .addTo(nearbyLayer);
         });
         // add cards code for hovering 
