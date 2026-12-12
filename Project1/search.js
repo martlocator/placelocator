@@ -1,5 +1,4 @@
-// ---------- Place search with suggestion cards ----------
-// Needs from map.js: map, lastlatlng, setFollowing
+
 
 const MIN_CHARS = 2;      // start suggesting after this many letters while typing
 const DEBOUNCE_MS = 400;  // wait until the user pauses typing
@@ -54,7 +53,6 @@ function makeCard(title, detail, onClick){
 // Build one rectangular card per place (textContent keeps names safe)
 function renderSuggestions(features) {
   if (!features.length) return showMessage('No places found.');
-
   const cards = features.map(function (feature) {
     const p = feature.properties;
 
