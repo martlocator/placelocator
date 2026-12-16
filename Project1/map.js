@@ -10,6 +10,7 @@
         locatebtn.classList.toggle('following', value);
     }
     setFollowing(true); 
+    // load up and check for user's coordinates
     if ('geolocation' in navigator){
         let fixed= true;
         navigator.geolocation.watchPosition(function(position){
@@ -50,16 +51,19 @@
     const MAX_WIDTH = 500;
     let dragging = false;
 
+    //start the dragging when click and hold
     handle.addEventListener('pointerdown', function(e){
         dragging = true;
         document.body.style.userSelect = 'none'
     });
+    // follow pointer when moving
     document.addEventListener('pointermove', function(e){
         if (!dragging) return;
         const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, e.clientX));
         root.style.setProperty('--sidebar-width', width + 'px');
         map.invalidateSize()
     });
+    // stop dragging
     document.addEventListener('pointerup',function(){
         if (!dragging) return;
         dragging = false;
