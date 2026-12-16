@@ -44,4 +44,30 @@
         if (lastlatlng) map.flyTo(lastlatlng, 16);
     });
 
+    const handle = document.getElementById('resize');
+    const root = document.documentElement;
+    const MIN_WIDTH = 250;
+    const MAX_WIDTH = 500;
+    let dragging = false;
+
+    handle.addEventListener('pointerdown', function(e){
+        dragging = true;
+        document.body.style.userSelect = 'none'
+    });
+    document.addEventListener('pointermove', function(e){
+        if (!dragging) return;
+        const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, e.clientX));
+        root.style.setProperty('--sidebar-width', width + 'px');
+        map.invalidateSize()
+    });
+    document.addEventListener('pointerup',function(){
+        if (!dragging) return;
+        dragging = false;
+        document.body.style.userSelect = '';
+        map.invalidateSize()
+    })
+    
+
+
+
     

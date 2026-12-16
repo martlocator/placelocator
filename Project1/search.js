@@ -7,8 +7,10 @@ const searchInput = document.getElementById('SearchInput');
 const suggestionsBox = document.getElementById('suggestions');
 
 let placeMarker = null;
+let SelectedMarker = null;
 let debounceTimer = null;
 let controller = null;    // used to cancel an outdated request
+
 
 // Ask Photon (OpenStreetMap search made for typing) for matching places,
 // biased toward the user's position so nearby places rank first.
@@ -101,7 +103,23 @@ function Popupcontent(title, detail, lat, lon){
   box.append(strong, document.createElement('br'), small, document.createElement('br'), link);
   return box;
 }
+function SelectMarker(marker){
+  deselectMarker(); // only one selected at a time
+  SelectedMarker = marker;
+  marker.getElement().classList.add('marker-selected');
+}
+// when you stop selecting the marker, the highlight will disappear.
+function deselectMarker(){
+  if (SelectedMarker) SelectedMarker.getElement()?.classList.remove('marker-selected');
+  SelectedMarker = null;
+}
 
+function removeMarker(marker){
+  if (!marker) return;
+  if (marker === SelectedMarker) deselectMarker(); // clean up the highlight first
+  map.removeLayer(marker);
+  if (marker === placeMarker) placeMarker = null;
+}
 // Show the chosen place on the map
 function selectPlace(feature) {
   const [lon, lat] = feature.geometry.coordinates; // GeoJSON order is lon, lat
@@ -110,11 +128,16 @@ function selectPlace(feature) {
   setFollowing(false); // keep the map on the result
 
 
-  if (placeMarker) map.removeLayer(placeMarker);
+  removeMarker(placeMarker);
   placeMarker = L.marker([lat, lon], {draggable: true})
   .addTo(map)
   .bindPopup(Popupcontent(name, lat.toFixed(5) + ',' + lon.toFixed(5), lat, lon))
   .openPopup();
+
+  placeMarker.on('click', function(event){
+    SelectMarker(event.target)
+
+  })
 
   placeMarker.on('dragend', async function (event){
     const marker = event.target;
@@ -164,6 +187,18 @@ document.getElementById('Searchbtn').addEventListener('click', searchNow);
 searchInput.addEventListener('keydown', function (e) {
   if (e.key === 'Enter') searchNow();
 });
+map.on('click', function(){
+  deselectMarker();
+})
+// keyboard listener (with delete option)
+document.addEventListener('keydown', function(e){
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return;// only these two keys
+  if (!SelectedMarker) return; // nothing selected
+// do nothing while the user is typing
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  e.preventDefault();
+  removeMarker(SelectedMarker);
+})
 const nearbyLayer = L.layerGroup().addTo(map);
 
 const CATEGORIES = {
