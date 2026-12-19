@@ -1,51 +1,123 @@
-@import url("https://unpkg.com/leaflet@1.9.4/dist/leaflet.css");
 
+main{
+    flex: 1;
+    min-width: 0;
+}
+
+.custom-searchbox{
+   display: flex;
+   flex-wrap: wrap;
+   gap: 5px;
+
+}
+.custom-searchbox input{
+    flex: 1 1 100%;
+    padding: 6px 10px;
+    border: 1px solid black;
+    border-radius: 4px;
+}
+.custom-searchbox button{
+    padding: 5px 10px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
 
 #map {
     height: 100vh;
     width: 100%;
-    margin: 0 auto;
     box-shadow: 0 5px 10px gray;
 
 }
 #sidebar{
-    box-sizing: border-box;
     height: 100vh;
-    width: 250px;
+     width: var(--sidebar-width);
     padding: 5px 1em;
-    background-color:blueviolet;
+    background-color:rgb(201, 126, 191);
     border-right: 1px solid black;
 }
+:root{
+    --sidebar-width: 250px;
+}
 
-#sidebar > span > label{
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 10px;
+#sidebar > label{
+    display: block;
+    margin-bottom: 5px;
 }
 .logo{
-    font-weight: 1000;
+    font-weight: 700;
     font-size: 2em;
 }
 *{
     margin: 0;
     padding: 0;
+    box-sizing: border-box;
 }
 
-html{
-    font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    line-height: 1.5em;
+html, body{
+    height: 100%;
 }
 body{
-    min-height: 100vh;
-    min-height: 100dvh;
+    font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    line-height: 1.5em;
     background-color: lightslategray;
-    display: grid;
-    grid-template-columns: auto 1fr;
-
+    display: flex;
 }
 .header{
     color: white;
     text-align: left;
+    flex-shrink: 0;
+}
+/* Add to the bottom of style.css */
+
+#suggestions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+    max-height: calc(100vh - 230px); /* scrolls if there are many cards */
+    overflow-y: auto;
+}
+
+.suggestion {
+    flex: 1 1 auto;               /* cards stretch to the sidebar width */
+    display: flex;
+    flex-direction: column;
+    background: white;
+    color: #222;
+    border-radius: 6px;
+    padding: 8px 10px;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    transition: transform 0.1s, box-shadow 0.1s;
+}
+
+.suggestion:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+.suggestion small {
+    color: #666;
+}
+
+.suggestion-msg {
+    color: white;
+}
+
+.marker-selected {
+    filter: hue-rotate(150deg) saturate(2) drop-shadow(0 0 6px red);
+}
+#resize{
+    width: 6px;
+    flex-shrink: 0;
+    cursor:col-resize;
+    background-color: lightgray;
+    touch-action: none;
+    
+}
+#resize:hover{
+    background-color: gray;
 }
 
 
